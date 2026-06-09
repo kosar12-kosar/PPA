@@ -189,6 +189,10 @@ func AddItem(c *gin.Context) {
 		},
 	)
 
+	config.SIK.Create(&models.ItemActivityLog{
+		KodeBrng: item.KodeBarang,
+	})
+
 	c.JSON(201, gin.H{
 		"message": "barang berhasil ditambahkan",
 		"data": item,

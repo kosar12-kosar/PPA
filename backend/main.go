@@ -34,6 +34,11 @@ func main() {
 	)
 
 	r.GET(
+		"/api/monitoring-stock",
+		controllers.GetMonitoringStock,
+	)
+
+	r.GET(
 		"/api/masters",
 		controllers.GetMasters,
 	)
@@ -60,6 +65,7 @@ func main() {
 
 	config.SIK.AutoMigrate(
 		&models.BarcodeItem{},
+		&models.ItemActivityLog{},
 	)
 
 	r.Run(":8081")

@@ -3,18 +3,136 @@ package controllers
 import (
 	"backend/config"
 	"backend/models"
-	"fmt"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
+func stockMovementQuery(period string) string {
+	switch period {
+	case "day":
+		return `
+        SELECT
+            COALESCE(DATE_FORMAT(t.periode, '%d %b'), 'Unknown') AS month,
+            CAST(COALESCE(SUM(CASE WHEN t.tipe = 'masuk' THEN t.jumlah ELSE 0 END), 0) AS SIGNED) AS barang_masuk,
+            CAST(COALESCE(SUM(CASE WHEN t.tipe = 'keluar' THEN t.jumlah ELSE 0 END), 0) AS SIGNED) AS barang_keluar
+        FROM (
+            SELECT DATE(data_batch.tgl_beli) AS periode, SUM(COALESCE(data_batch.jumlahbeli, 0)) AS jumlah, 'masuk' AS tipe
+            FROM data_batch
+            WHERE data_batch.tgl_beli IS NOT NULL
+                AND data_batch.tgl_beli >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)
+            GROUP BY DATE(data_batch.tgl_beli)
+
+            UNION ALL
+
+            SELECT DATE(pengeluaran_obat_bhp.tanggal) AS periode, SUM(COALESCE(detail_pengeluaran_obat_bhp.jumlah, 0)) AS jumlah, 'keluar' AS tipe
+            FROM pengeluaran_obat_bhp
+            JOIN detail_pengeluaran_obat_bhp ON pengeluaran_obat_bhp.no_keluar = detail_pengeluaran_obat_bhp.no_keluar
+            WHERE pengeluaran_obat_bhp.tanggal IS NOT NULL
+                AND pengeluaran_obat_bhp.tanggal >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)
+            GROUP BY DATE(pengeluaran_obat_bhp.tanggal)
+        ) t
+        GROUP BY t.periode
+        ORDER BY t.periode ASC`
+	case "year":
+		return `
+        SELECT
+            COALESCE(DATE_FORMAT(t.periode, '%Y'), 'Unknown') AS month,
+            CAST(COALESCE(SUM(CASE WHEN t.tipe = 'masuk' THEN t.jumlah ELSE 0 END), 0) AS SIGNED) AS barang_masuk,
+            CAST(COALESCE(SUM(CASE WHEN t.tipe = 'keluar' THEN t.jumlah ELSE 0 END), 0) AS SIGNED) AS barang_keluar
+        FROM (
+            SELECT DATE_FORMAT(data_batch.tgl_beli, '%Y-01-01') AS periode, SUM(COALESCE(data_batch.jumlahbeli, 0)) AS jumlah, 'masuk' AS tipe
+            FROM data_batch
+            WHERE data_batch.tgl_beli IS NOT NULL
+                AND data_batch.tgl_beli >= DATE_SUB(CURDATE(), INTERVAL 4 YEAR)
+            GROUP BY DATE_FORMAT(data_batch.tgl_beli, '%Y-01-01')
+
+            UNION ALL
+
+            SELECT DATE_FORMAT(pengeluaran_obat_bhp.tanggal, '%Y-01-01') AS periode, SUM(COALESCE(detail_pengeluaran_obat_bhp.jumlah, 0)) AS jumlah, 'keluar' AS tipe
+            FROM pengeluaran_obat_bhp
+            JOIN detail_pengeluaran_obat_bhp ON pengeluaran_obat_bhp.no_keluar = detail_pengeluaran_obat_bhp.no_keluar
+            WHERE pengeluaran_obat_bhp.tanggal IS NOT NULL
+                AND pengeluaran_obat_bhp.tanggal >= DATE_SUB(CURDATE(), INTERVAL 4 YEAR)
+            GROUP BY DATE_FORMAT(pengeluaran_obat_bhp.tanggal, '%Y-01-01')
+        ) t
+        GROUP BY t.periode
+        ORDER BY t.periode ASC`
+	case "all":
+		return `
+        SELECT
+            COALESCE(DATE_FORMAT(t.periode, '%Y'), 'Unknown') AS month,
+            CAST(COALESCE(SUM(CASE WHEN t.tipe = 'masuk' THEN t.jumlah ELSE 0 END), 0) AS SIGNED) AS barang_masuk,
+            CAST(COALESCE(SUM(CASE WHEN t.tipe = 'keluar' THEN t.jumlah ELSE 0 END), 0) AS SIGNED) AS barang_keluar
+        FROM (
+            SELECT DATE_FORMAT(data_batch.tgl_beli, '%Y-01-01') AS periode, SUM(COALESCE(data_batch.jumlahbeli, 0)) AS jumlah, 'masuk' AS tipe
+            FROM data_batch
+            WHERE data_batch.tgl_beli IS NOT NULL
+            GROUP BY DATE_FORMAT(data_batch.tgl_beli, '%Y-01-01')
+
+            UNION ALL
+
+            SELECT DATE_FORMAT(pengeluaran_obat_bhp.tanggal, '%Y-01-01') AS periode, SUM(COALESCE(detail_pengeluaran_obat_bhp.jumlah, 0)) AS jumlah, 'keluar' AS tipe
+            FROM pengeluaran_obat_bhp
+            JOIN detail_pengeluaran_obat_bhp ON pengeluaran_obat_bhp.no_keluar = detail_pengeluaran_obat_bhp.no_keluar
+            WHERE pengeluaran_obat_bhp.tanggal IS NOT NULL
+            GROUP BY DATE_FORMAT(pengeluaran_obat_bhp.tanggal, '%Y-01-01')
+        ) t
+        GROUP BY t.periode
+        ORDER BY t.periode ASC`
+	default:
+		return `
+        SELECT
+            COALESCE(DATE_FORMAT(t.periode, '%b %Y'), 'Unknown') AS month,
+            CAST(COALESCE(SUM(CASE WHEN t.tipe = 'masuk' THEN t.jumlah ELSE 0 END), 0) AS SIGNED) AS barang_masuk,
+            CAST(COALESCE(SUM(CASE WHEN t.tipe = 'keluar' THEN t.jumlah ELSE 0 END), 0) AS SIGNED) AS barang_keluar
+        FROM (
+            SELECT DATE_FORMAT(data_batch.tgl_beli, '%Y-%m-01') AS periode, SUM(COALESCE(data_batch.jumlahbeli, 0)) AS jumlah, 'masuk' AS tipe
+            FROM data_batch
+            WHERE data_batch.tgl_beli IS NOT NULL
+                AND data_batch.tgl_beli >= DATE_SUB(CURDATE(), INTERVAL 11 MONTH)
+            GROUP BY DATE_FORMAT(data_batch.tgl_beli, '%Y-%m-01')
+
+            UNION ALL
+
+            SELECT DATE_FORMAT(pengeluaran_obat_bhp.tanggal, '%Y-%m-01') AS periode, SUM(COALESCE(detail_pengeluaran_obat_bhp.jumlah, 0)) AS jumlah, 'keluar' AS tipe
+            FROM pengeluaran_obat_bhp
+            JOIN detail_pengeluaran_obat_bhp ON pengeluaran_obat_bhp.no_keluar = detail_pengeluaran_obat_bhp.no_keluar
+            WHERE pengeluaran_obat_bhp.tanggal IS NOT NULL
+                AND pengeluaran_obat_bhp.tanggal >= DATE_SUB(CURDATE(), INTERVAL 11 MONTH)
+            GROUP BY DATE_FORMAT(pengeluaran_obat_bhp.tanggal, '%Y-%m-01')
+        ) t
+        GROUP BY t.periode
+        ORDER BY t.periode ASC`
+	}
+}
+
+func stockMovementPeriodLabel(period string) string {
+	switch period {
+	case "day":
+		return "30 hari terakhir"
+	case "year":
+		return "5 tahun terakhir"
+	case "all":
+		return "Semua waktu"
+	default:
+		return "12 bulan terakhir"
+	}
+}
+
 func GetDashboard(c *gin.Context) {
+	period := strings.ToLower(strings.TrimSpace(c.DefaultQuery("period", "month")))
+	if period != "day" && period != "month" && period != "year" && period != "all" {
+		period = "month"
+	}
+
 	var summary models.DashboardSummary
 	var expiringSoonCount int64
 	var expiredCount int64
 	var golonganDistribution []models.DashboardDistribution
 	var locationStock []models.DashboardLocation
 	var stockMovement []models.DashboardStockMovement
+	var recentActivities []models.DashboardRecentActivity
 
 	if err := config.SIK.Raw(`
         SELECT
@@ -86,44 +204,57 @@ func GetDashboard(c *gin.Context) {
 		return
 	}
 
-	// Debug: Check if tables have data
-	var debugCount1, debugCount2 int64
-	config.SIK.Raw("SELECT COUNT(*) FROM data_batch").Scan(&debugCount1)
-	config.SIK.Raw("SELECT COUNT(*) FROM pengeluaran_obat_bhp").Scan(&debugCount2)
-	fmt.Printf("DEBUG: data_batch count: %d, pengeluaran_obat_bhp count: %d\n", debugCount1, debugCount2)
-
-	if err := config.SIK.Raw(`
-        SELECT
-            COALESCE(DATE_FORMAT(t.bulan, '%b %Y'), 'Unknown') AS month,
-            CAST(COALESCE(SUM(CASE WHEN t.tipe = 'masuk' THEN t.jumlah ELSE 0 END), 0) AS SIGNED) AS barang_masuk,
-            CAST(COALESCE(SUM(CASE WHEN t.tipe = 'keluar' THEN t.jumlah ELSE 0 END), 0) AS SIGNED) AS barang_keluar
-        FROM (
-            SELECT DATE_FORMAT(data_batch.tgl_beli, '%Y-%m-01') AS bulan, SUM(COALESCE(data_batch.jumlahbeli, 0)) AS jumlah, 'masuk' AS tipe
-            FROM data_batch
-            WHERE data_batch.tgl_beli IS NOT NULL
-            AND data_batch.tgl_beli >= DATE_SUB(CURDATE(), INTERVAL 5 MONTH)
-            GROUP BY DATE_FORMAT(data_batch.tgl_beli, '%Y-%m-01')
-            
-            UNION ALL
-            
-            SELECT DATE_FORMAT(pengeluaran_obat_bhp.tanggal, '%Y-%m-01') AS bulan, SUM(COALESCE(detail_pengeluaran_obat_bhp.jumlah, 0)) AS jumlah, 'keluar' AS tipe
-            FROM pengeluaran_obat_bhp
-            JOIN detail_pengeluaran_obat_bhp ON pengeluaran_obat_bhp.no_keluar = detail_pengeluaran_obat_bhp.no_keluar
-            WHERE pengeluaran_obat_bhp.tanggal IS NOT NULL
-            AND pengeluaran_obat_bhp.tanggal >= DATE_SUB(CURDATE(), INTERVAL 5 MONTH)
-            GROUP BY DATE_FORMAT(pengeluaran_obat_bhp.tanggal, '%Y-%m-01')
-        ) t
-        GROUP BY t.bulan
-        ORDER BY t.bulan ASC
-    `).Scan(&stockMovement).Error; err != nil {
-		fmt.Println("DEBUG: Error scanning stockMovement:", err)
+	if err := config.SIK.Raw(stockMovementQuery(period)).Scan(&stockMovement).Error; err != nil {
 		c.JSON(500, gin.H{"error": "Gagal mengambil data pergerakan stok", "detail": err.Error()})
 		return
 	}
 
-	fmt.Printf("DEBUG: stockMovement count: %d\n", len(stockMovement))
-	if len(stockMovement) > 0 {
-		fmt.Printf("DEBUG: First record: %+v\n", stockMovement[0])
+	if err := config.SIK.Raw(`
+        SELECT type, item, qty, occurred_at FROM (
+            SELECT
+                'masuk' AS type,
+                COALESCE(databarang.nama_brng, data_batch.kode_brng) AS item,
+                CAST(COALESCE(data_batch.jumlahbeli, 0) AS SIGNED) AS qty,
+                CAST(data_batch.tgl_beli AS DATETIME) AS occurred_at
+            FROM data_batch
+            LEFT JOIN databarang ON data_batch.kode_brng = databarang.kode_brng
+            WHERE data_batch.tgl_beli IS NOT NULL
+                AND data_batch.tgl_beli >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+
+            UNION ALL
+
+            SELECT
+                'keluar' AS type,
+                COALESCE(databarang.nama_brng, detail_pengeluaran_obat_bhp.kode_brng) AS item,
+                CAST(COALESCE(detail_pengeluaran_obat_bhp.jumlah, 0) AS SIGNED) AS qty,
+                CAST(pengeluaran_obat_bhp.tanggal AS DATETIME) AS occurred_at
+            FROM pengeluaran_obat_bhp
+            JOIN detail_pengeluaran_obat_bhp
+                ON pengeluaran_obat_bhp.no_keluar = detail_pengeluaran_obat_bhp.no_keluar
+            LEFT JOIN databarang
+                ON detail_pengeluaran_obat_bhp.kode_brng = databarang.kode_brng
+            WHERE pengeluaran_obat_bhp.tanggal IS NOT NULL
+                AND pengeluaran_obat_bhp.tanggal >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+
+            UNION ALL
+
+            SELECT
+                'baru' AS type,
+                databarang.nama_brng AS item,
+                CAST(COALESCE(gudangbarang.stok, 0) AS SIGNED) AS qty,
+                item_activity_logs.created_at AS occurred_at
+            FROM item_activity_logs
+            JOIN databarang ON item_activity_logs.kode_brng = databarang.kode_brng
+            LEFT JOIN gudangbarang
+                ON databarang.kode_brng = gudangbarang.kode_brng
+                AND gudangbarang.kd_bangsal = 'AP'
+            WHERE item_activity_logs.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+        ) activities
+        ORDER BY occurred_at DESC
+        LIMIT 10
+    `).Scan(&recentActivities).Error; err != nil {
+		c.JSON(500, gin.H{"error": "Gagal mengambil aktivitas terbaru", "detail": err.Error()})
+		return
 	}
 
 	summary.ExpiringSoonCount = expiringSoonCount
@@ -134,9 +265,15 @@ func GetDashboard(c *gin.Context) {
 		GolonganDistribution: golonganDistribution,
 		LocationStock:        locationStock,
 		StockMovement:        stockMovement,
+		RecentActivities:     recentActivities,
+		StockMovementPeriod:  period,
 	}
 
 	c.JSON(200, gin.H{
 		"data": response,
+		"meta": gin.H{
+			"stock_movement_period":      period,
+			"stock_movement_period_label": stockMovementPeriodLabel(period),
+		},
 	})
 }
