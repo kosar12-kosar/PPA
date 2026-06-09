@@ -127,12 +127,10 @@ func GetMonitoringStock(c *gin.Context) {
 
 	if err := config.SIK.Raw(`
 		SELECT
-			COALESCE(SUM(IF(COALESCE(gudangbarang.stok, 0) < ?, 1, 0)), 0) AS critical_stock_count,
-			COALESCE(SUM(IF(COALESCE(gudangbarang.stok, 0) >= ? AND COALESCE(gudangbarang.stok, 0) < ?, 1, 0)), 0) AS restock_needed_count
+			COALESCE(SUM(IF(COALESCE(gudang_stok.total_stok, 0) < ?, 1, 0)), 0) AS critical_stock_count,
+			COALESCE(SUM(IF(COALESCE(gudang_stok.total_stok, 0) >= ? AND COALESCE(gudang_stok.total_stok, 0) < ?, 1, 0)), 0) AS restock_needed_count
 		FROM databarang
-		LEFT JOIN gudangbarang
-			ON databarang.kode_brng = gudangbarang.kode_brng
-			AND gudangbarang.kd_bangsal = 'AP'
+		`+gudangAPStockJoin+`
 	`, criticalStockThreshold, criticalStockThreshold, restockStockThreshold).Scan(&summary).Error; err != nil {
 		c.JSON(500, gin.H{"error": "Gagal mengambil ringkasan monitoring stok", "detail": err.Error()})
 		return
@@ -141,10 +139,8 @@ func GetMonitoringStock(c *gin.Context) {
 	if err := config.SIK.Raw(`
 		SELECT COUNT(*)
 		FROM databarang
-		WHERE expire IS NOT NULL
-			AND expire <> ''
-			AND expire <> '0000-00-00'
-			AND expire BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)
+		WHERE expire BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)
+		`+validExpireDateWhere+`
 	`, expiringSoonDays).Scan(&expiringSoonCount).Error; err != nil {
 		c.JSON(500, gin.H{"error": "Gagal mengambil data mendekati expired", "detail": err.Error()})
 		return
@@ -153,10 +149,8 @@ func GetMonitoringStock(c *gin.Context) {
 	if err := config.SIK.Raw(`
 		SELECT COUNT(*)
 		FROM databarang
-		WHERE expire IS NOT NULL
-			AND expire <> ''
-			AND expire <> '0000-00-00'
-			AND expire < CURDATE()
+		WHERE expire < CURDATE()
+		`+validExpireDateWhere+`
 	`).Scan(&expiredCount).Error; err != nil {
 		c.JSON(500, gin.H{"error": "Gagal mengambil data expired", "detail": err.Error()})
 		return
@@ -169,20 +163,18 @@ func GetMonitoringStock(c *gin.Context) {
 		SELECT
 			databarang.kode_brng,
 			databarang.nama_brng,
-			COALESCE(gudangbarang.stok, 0) AS stok,
+			COALESCE(gudang_stok.total_stok, 0) AS stok,
 			COALESCE(golongan_barang.nama, 'Tidak Diketahui') AS golongan,
 			CASE
-				WHEN COALESCE(gudangbarang.stok, 0) < ? THEN 'critical'
+				WHEN COALESCE(gudang_stok.total_stok, 0) < ? THEN 'critical'
 				ELSE 'warning'
 			END AS status
 		FROM databarang
-		LEFT JOIN gudangbarang
-			ON databarang.kode_brng = gudangbarang.kode_brng
-			AND gudangbarang.kd_bangsal = 'AP'
+		`+gudangAPStockJoin+`
 		LEFT JOIN golongan_barang
 			ON databarang.kode_golongan = golongan_barang.kode
-		WHERE COALESCE(gudangbarang.stok, 0) < ?
-		ORDER BY COALESCE(gudangbarang.stok, 0) ASC
+		WHERE COALESCE(gudang_stok.total_stok, 0) < ?
+		ORDER BY COALESCE(gudang_stok.total_stok, 0) ASC
 		LIMIT 50
 	`, criticalStockThreshold, restockStockThreshold).Scan(&lowStockItems).Error; err != nil {
 		c.JSON(500, gin.H{"error": "Gagal mengambil barang hampir habis", "detail": err.Error()})
@@ -202,13 +194,16 @@ func GetMonitoringStock(c *gin.Context) {
 				ELSE 'normal'
 			END AS status
 		FROM databarang
-		WHERE databarang.expire IS NOT NULL
-			AND databarang.expire <> ''
-			AND databarang.expire <> '0000-00-00'
-			AND (
+		WHERE (
 				databarang.expire < CURDATE()
 				OR databarang.expire <= DATE_ADD(CURDATE(), INTERVAL ? DAY)
 			)
+			AND databarang.expire IS NOT NULL
+			AND databarang.expire <> ''
+			AND databarang.expire <> '0000-00-00'
+			AND databarang.expire >= '1990-01-01'
+			AND YEAR(databarang.expire) >= 1990
+			AND YEAR(databarang.expire) <= YEAR(CURDATE()) + 15
 		ORDER BY databarang.expire ASC
 		LIMIT 50
 	`, expiringSoonDays, expiringSoonDays).Scan(&expiringItems).Error; err != nil {
@@ -258,13 +253,11 @@ func GetMonitoringStock(c *gin.Context) {
 		SELECT
 			databarang.kode_brng,
 			databarang.nama_brng,
-			COALESCE(gudangbarang.stok, 0) AS stok_akhir,
+			COALESCE(gudang_stok.total_stok, 0) AS stok_akhir,
 			COALESCE(keluar.total_keluar, 0) AS barang_keluar,
 			COALESCE(masuk.total_masuk, 0) AS barang_masuk
 		FROM databarang
-		LEFT JOIN gudangbarang
-			ON databarang.kode_brng = gudangbarang.kode_brng
-			AND gudangbarang.kd_bangsal = 'AP'
+		` + gudangAPStockJoin + `
 		LEFT JOIN (
 			SELECT
 				detail_pengeluaran_obat_bhp.kode_brng,
@@ -285,7 +278,7 @@ func GetMonitoringStock(c *gin.Context) {
 				` + inDateFilter + `
 			GROUP BY data_batch.kode_brng
 		) masuk ON databarang.kode_brng = masuk.kode_brng
-		WHERE COALESCE(gudangbarang.stok, 0) > 0
+		WHERE COALESCE(gudang_stok.total_stok, 0) > 0
 			OR COALESCE(keluar.total_keluar, 0) > 0
 		ORDER BY COALESCE(keluar.total_keluar, 0) DESC
 		LIMIT 30

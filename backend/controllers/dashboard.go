@@ -153,9 +153,8 @@ func GetDashboard(c *gin.Context) {
         SELECT
             COUNT(*)
         FROM databarang
-        WHERE expire IS NOT NULL
-            AND expire <> ''
-            AND expire BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+        WHERE expire BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+        `+validExpireDateWhere+`
     `).Scan(&expiringSoonCount).Error; err != nil {
 		c.JSON(500, gin.H{"error": "Gagal mengambil data expiring soon", "detail": err.Error()})
 		return
@@ -165,9 +164,8 @@ func GetDashboard(c *gin.Context) {
         SELECT
             COUNT(*)
         FROM databarang
-        WHERE expire IS NOT NULL
-            AND expire <> ''
-            AND expire < CURDATE()
+        WHERE expire < CURDATE()
+        `+validExpireDateWhere+`
     `).Scan(&expiredCount).Error; err != nil {
 		c.JSON(500, gin.H{"error": "Gagal mengambil data obat expired", "detail": err.Error()})
 		return

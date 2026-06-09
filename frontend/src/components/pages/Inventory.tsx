@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Search, Filter, Plus, Edit, Trash2, Package } from "lucide-react";
 import Link from 'next/link'
 import { formatDate } from '@/utils/dateFormat';
+import { apiUrl } from '@/lib/api';
 
 const medicineTypes = [
   {
@@ -97,7 +98,7 @@ export default function Inventory() {
   const fetchItems = async () => {
     try {
       const response = await axios.get(
-        `http://localhost:8081/api/items?page=${page}&limit=${itemsPerPage}&search=${searchQuery}`
+        apiUrl(`/api/items?page=${page}&limit=${itemsPerPage}&search=${searchQuery}`)
       )
 
       setItems(response.data.data || [])

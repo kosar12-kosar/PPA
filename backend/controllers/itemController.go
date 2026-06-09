@@ -32,10 +32,7 @@ func GetItems(c *gin.Context) {
 				databarang.kode_sat,
 				databarang.kode_golongan,
 
-				COALESCE(
-					MAX(gudangbarang.stok),
-					0
-				) as stok,
+				COALESCE(gudang_stok.total_stok, 0) as stok,
 
 				industrifarmasi.nama_industri as supplier,
 				kodesatuan.satuan as satuan,
@@ -48,11 +45,7 @@ func GetItems(c *gin.Context) {
 					'-'
 				) as barcode
 			`).
-			Joins(`
-				LEFT JOIN gudangbarang
-				ON databarang.kode_brng = gudangbarang.kode_brng
-				AND gudangbarang.kd_bangsal='AP'
-			`).
+			Joins(gudangAPStockJoin).
 			Joins(`
 				LEFT JOIN industrifarmasi
 				ON databarang.kode_industri = industrifarmasi.kode_industri

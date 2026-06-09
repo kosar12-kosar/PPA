@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from "react";
+import { apiUrl } from "@/lib/api";
 import {
   Package,
   AlertTriangle,
@@ -212,7 +213,7 @@ export default function Dashboard() {
       }
 
       const response = await fetch(
-        `http://localhost:8081/api/dashboard?period=${period}`,
+        apiUrl(`/api/dashboard?period=${period}`),
         { cache: "no-store" }
       );
       if (!response.ok) {

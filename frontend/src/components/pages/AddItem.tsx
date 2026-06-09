@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from "react";
+import { apiUrl } from "@/lib/api";
 import { Package, Barcode, DollarSign, Calendar, Building2, Hash } from "lucide-react";
 
 export default function AddItem() {
@@ -92,7 +93,7 @@ export default function AddItem() {
   useEffect(() => {
 
     fetch(
-      "http://localhost:8081/api/masters"
+      apiUrl("/api/masters")
     )
       .then((r) => r.json())
   
@@ -135,7 +136,7 @@ export default function AddItem() {
     try {
       setLoading(true);
   
-      const res = await fetch("http://localhost:8081/api/items", {
+      const res = await fetch(apiUrl("/api/items"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

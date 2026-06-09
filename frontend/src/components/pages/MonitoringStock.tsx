@@ -1,9 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Calendar, TrendingUp, Package, Clock, Activity, RefreshCw } from "lucide-react";
+import { AlertTriangle, Calendar, Package, Clock, Activity, RefreshCw } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { formatDate } from '@/utils/dateFormat';
+import { formatDate, isValidExpireDate } from '@/utils/dateFormat';
+import { apiUrl } from '@/lib/api';
 
 const MONITORING_REFRESH_MS = 30_000;
 const LIST_PREVIEW_LIMIT = 7;
@@ -90,6 +91,19 @@ function formatNumber(value: number): string {
   return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value);
 }
 
+const MAX_REASONABLE_EXPIRE_DAYS = 365 * 30;
+
+function formatExpireDays(daysLeft: number, isExpired: boolean): string {
+  const absDays = Math.abs(daysLeft);
+  if (absDays > MAX_REASONABLE_EXPIRE_DAYS) {
+    return "Tanggal tidak valid";
+  }
+  if (isExpired) {
+    return `${absDays} hari lalu`;
+  }
+  return `${daysLeft} hari lagi`;
+}
+
 function formatCurrency(value: number): string {
   if (value >= 1_000_000) {
     return `Rp ${(value / 1_000_000).toFixed(1)}M`;
@@ -152,7 +166,7 @@ export default function MonitoringStock() {
 
     try {
       const response = await fetch(
-        `http://localhost:8081/api/monitoring-stock?period=${selectedPeriod}`,
+        apiUrl(`/api/monitoring-stock?period=${selectedPeriod}`),
         { cache: "no-store" }
       );
 
@@ -425,20 +439,6 @@ export default function MonitoringStock() {
               })
             )}
           </div>
-
-          <div className="mt-4 p-3 rounded-xl bg-primary/10 border border-primary/20">
-            <div className="flex items-start gap-2">
-              <div className="w-6 h-6 rounded-lg bg-primary/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <TrendingUp className="w-3 h-3 text-primary" />
-              </div>
-              <div>
-                <p className="text-xs font-medium text-primary">Inventory Turnover Formula</p>
-                <p className="text-xs text-primary/80 mt-1">
-                  Jumlah Barang Keluar ÷ ((Persediaan Awal + Persediaan Akhir) ÷ 2)
-                </p>
-              </div>
-            </div>
-          </div>
         </div>
 
         <div className="bg-card rounded-2xl border border-border shadow-sm p-6">
@@ -501,19 +501,6 @@ export default function MonitoringStock() {
               })
             )}
           </div>
-          <div className="mt-4 p-3 rounded-xl bg-primary/10 border border-primary/20">
-            <div className="flex items-start gap-2">
-              <div className="w-6 h-6 rounded-lg bg-primary/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <TrendingUp className="w-3 h-3 text-primary" />
-              </div>
-              <div>
-                <p className="text-xs font-medium text-primary">Coverage Stok Formula</p>
-                <p className="text-xs text-primary/80 mt-1">
-                  Stok Saat Ini ÷ (Total Barang Keluar ÷ Jumlah Hari Pengamatan)
-                </p>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
 
@@ -528,7 +515,8 @@ export default function MonitoringStock() {
           <>
             <div className="divide-y divide-border">
               {visibleLowStockItems.map((item) => {
-                const percentage = Math.min((item.stok / 50) * 100, 100);
+                const displayStok = Math.max(0, item.stok);
+                const percentage = Math.min((displayStok / 50) * 100, 100);
                 const isCritical = item.status === "critical";
 
                 return (
@@ -551,7 +539,7 @@ export default function MonitoringStock() {
                         <p className={`font-semibold ${
                           isCritical ? "text-destructive" : "text-warning"
                         }`}>
-                          {formatNumber(item.stok)} / 50
+                          {formatNumber(displayStok)} / 50
                         </p>
                         <p className="text-xs text-muted-foreground">unit</p>
                       </div>
@@ -596,7 +584,8 @@ export default function MonitoringStock() {
           <>
             <div className="divide-y divide-border">
               {visibleExpiringItems.map((item) => {
-                const isExpired = item.days_left < 0;
+                const hasValidExpire = isValidExpireDate(item.expire);
+                const isExpired = hasValidExpire && item.days_left < 0;
 
                 return (
                   <div
@@ -636,9 +625,9 @@ export default function MonitoringStock() {
                             ? "text-destructive"
                             : "text-warning"
                         }`}>
-                          {isExpired
-                            ? `${Math.abs(item.days_left)} hari lalu`
-                            : `${item.days_left} hari lagi`}
+                          {hasValidExpire
+                            ? formatExpireDays(item.days_left, isExpired)
+                            : "Tanggal tidak valid"}
                         </p>
                         <p className="text-xs text-muted-foreground">{formatDate(item.expire)}</p>
                       </div>
