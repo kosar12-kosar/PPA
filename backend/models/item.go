@@ -12,6 +12,8 @@ type Item struct {
 	Barcode 	  string `json:"barcode" gorm:"column:barcode"`
 	KodeKategori  *string  `json:"kode_kategori" gorm:"column:kode_kategori"`
 	KodeGolongan  *string  `json:"kode_golongan" gorm:"column:kode_golongan"`
+	KDJns         *string `json:"kdjns" gorm:"column:kdjns"`
+	KodeIndustri  *string `json:"kode_industri" gorm:"column:kode_industri"`
 	Stok          float64  `json:"stok" gorm:"column:stok"`
 	KodeSat *string `json:"kode_sat" gorm:"column:kode_sat"`
 	Supplier *string `json:"supplier"`

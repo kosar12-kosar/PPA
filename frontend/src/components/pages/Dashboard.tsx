@@ -1,7 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from "react";
-import { apiUrl } from "@/lib/api";
+import { useEffect, useState } from "react";
 import {
   Package,
   AlertTriangle,
@@ -9,44 +8,23 @@ import {
   TrendingUp,
   TrendingDown,
   DollarSign,
-  Activity,
-  ShoppingCart,
   Bell,
   X
 } from "lucide-react";
 import {
   BarChart,
   Bar,
-  XAxis,
-  YAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
   PieChart,
   Pie,
   Cell,
-  LineChart,
-  Line,
+  XAxis,
+  YAxis,
   Legend as RechartsLegend
 } from "recharts";
-
-const DASHBOARD_REFRESH_MS = 30_000;
-
-type StockMovementPeriod = "day" | "month" | "year" | "all";
-
-const STOCK_MOVEMENT_PERIODS: { value: StockMovementPeriod; label: string; description: string }[] = [
-  { value: "day", label: "Harian", description: "30 hari terakhir" },
-  { value: "month", label: "Bulanan", description: "12 bulan terakhir" },
-  { value: "year", label: "Tahunan", description: "5 tahun terakhir" },
-  { value: "all", label: "All Time", description: "Semua waktu" },
-];
-
-const defaultCategoryData = [
-  { name: "Obat Bebas", value: 450, color: "#00B4D8" },
-  { name: "Obat Keras", value: 320, color: "#38A169" },
-  { name: "Psiko Narko", value: 120, color: "#DD6B20" },
-  { name: "Alat Kesehatan", value: 280, color: "#805AD5" },
-];
+import { apiUrl } from "@/lib/api";
 
 interface DashboardSummary {
   total_items: number;
@@ -76,10 +54,14 @@ interface DashboardStockMovement {
 }
 
 interface DashboardRecentActivity {
-  type: "masuk" | "keluar" | "baru";
-  item: string;
+  id: number;
+  type: "masuk" | "keluar";
+  kode_brng: string;
+  nama_brng: string;
   qty: number;
-  occurred_at: string;
+  activity_date: string;
+  activity_time: string;
+  reference_no: string;
 }
 
 interface DashboardResponse {
@@ -87,39 +69,8 @@ interface DashboardResponse {
   golongan_distribution: DashboardDistribution[];
   location_stock: { location: string; total_stock: number }[];
   stock_movement: DashboardStockMovement[];
-  recent_activities?: DashboardRecentActivity[];
-  stock_movement_period?: StockMovementPeriod;
+  recent_activities: DashboardRecentActivity[];
   expired_items?: DashboardExpiredItem[];
-}
-
-function getActivityLabel(type: DashboardRecentActivity["type"]): string {
-  switch (type) {
-    case "masuk":
-      return "Barang Masuk";
-    case "keluar":
-      return "Barang Keluar";
-    case "baru":
-      return "Barang Baru Ditambahkan";
-  }
-}
-
-function formatRelativeTime(dateString: string): string {
-  const date = new Date(dateString);
-  if (Number.isNaN(date.getTime())) {
-    return dateString;
-  }
-
-  const diffMs = Date.now() - date.getTime();
-  const diffMinutes = Math.floor(diffMs / 60_000);
-
-  if (diffMinutes < 1) return "Baru saja";
-  if (diffMinutes < 60) return `${diffMinutes} menit lalu`;
-
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `${diffHours} jam lalu`;
-
-  const diffDays = Math.floor(diffHours / 24);
-  return `${diffDays} hari lalu`;
 }
 
 const notifications = [
@@ -196,81 +147,44 @@ export default function Dashboard() {
   const [distribution, setDistribution] = useState<DashboardDistribution[]>([]);
   const [stockMovement, setStockMovement] = useState<DashboardStockMovement[]>([]);
   const [recentActivities, setRecentActivities] = useState<DashboardRecentActivity[]>([]);
-  const [movementPeriod, setMovementPeriod] = useState<StockMovementPeriod>("month");
-  const [movementPeriodLabel, setMovementPeriodLabel] = useState("12 bulan terakhir");
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const unreadCount = notifications.filter(n => !n.read).length;
 
-  const fetchDashboard = useCallback(async (options?: { silent?: boolean; period?: StockMovementPeriod }) => {
-    const silent = options?.silent ?? false;
-    const period = options?.period ?? movementPeriod;
-
-    try {
-      if (!silent) {
+  useEffect(() => {
+    async function fetchDashboard() {
+      try {
         setLoading(true);
-      }
+        const response = await fetch(apiUrl("/api/dashboard"));
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
 
-      const response = await fetch(
-        apiUrl(`/api/dashboard?period=${period}`),
-        { cache: "no-store" }
-      );
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const body = await response.json();
-      const data = body.data as DashboardResponse;
-      setSummary(data.summary);
-      setDistribution(data.golongan_distribution || []);
-      setStockMovement(data.stock_movement || []);
-      setRecentActivities(data.recent_activities || []);
-      setMovementPeriod(data.stock_movement_period || period);
-      setMovementPeriodLabel(
-        body.meta?.stock_movement_period_label ||
-          STOCK_MOVEMENT_PERIODS.find((item) => item.value === period)?.description ||
-          "12 bulan terakhir"
-      );
-      setExpiredCount(
-        data.summary.expired_count ?? data.expired_items?.length ?? null
-      );
-      setDashboardError(null);
-      setLastUpdated(new Date());
-    } catch (error) {
-      setDashboardError("Gagal memuat dashboard dari server");
-      console.error(error);
-    } finally {
-      if (!silent) {
+        const body = await response.json();
+        const data = body.data as DashboardResponse;
+        setSummary(data.summary);
+        setDistribution(data.golongan_distribution || []);
+        setStockMovement(data.stock_movement || []);
+        setRecentActivities(data.recent_activities || []);
+        setExpiredCount(
+          data.summary.expired_count ?? data.expired_items?.length ?? null
+        );
+        setDashboardError(null);
+      } catch (error) {
+        setSummary(null);
+        setDistribution([]);
+        setStockMovement([]);
+        setRecentActivities([]);
+        setExpiredCount(null);
+        setDashboardError("Gagal memuat dashboard dari server");
+        console.error(error);
+      } finally {
         setLoading(false);
       }
     }
-  }, [movementPeriod]);
 
-  useEffect(() => {
-    fetchDashboard({ period: movementPeriod });
-
-    const intervalId = window.setInterval(() => {
-      fetchDashboard({ silent: true, period: movementPeriod });
-    }, DASHBOARD_REFRESH_MS);
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        fetchDashboard({ silent: true, period: movementPeriod });
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      window.clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [fetchDashboard, movementPeriod]);
-
-  const handleMovementPeriodChange = (period: StockMovementPeriod) => {
-    setMovementPeriod(period);
-  };
+    fetchDashboard();
+  }, []);
 
   const categoryData = distribution.length
     ? distribution.map((item, index) => ({
@@ -278,19 +192,40 @@ export default function Dashboard() {
         value: Number(item.total_stock),
         color: ["#00B4D8", "#38A169", "#DD6B20", "#805AD5", "#F6AD55", "#4A5568"][index % 6]
       }))
-    : defaultCategoryData;
+    : [];
 
-  const stockChartData = stockMovement.map((item) => ({
-    month: item.month,
-    masuk: Number(item.barang_masuk),
-    keluar: Number(item.barang_keluar),
-  }));
+  const stockChartData = stockMovement.length
+    ? stockMovement.map((item) => ({
+        month: new Intl.DateTimeFormat("id-ID", {
+          month: "short",
+          year: "numeric"
+        }).format(new Date(`${item.month}-01T00:00:00`)),
+        masuk: Number(item.barang_masuk),
+        keluar: Number(item.barang_keluar),
+      }))
+    : [];
+
+  const formatActivityDate = (value: string) => {
+    if (!value) return "-";
+
+    return new Intl.DateTimeFormat("id-ID", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric"
+    }).format(new Date(`${value}T00:00:00`));
+  };
+
+  const formatActivityDateTime = (activity: DashboardRecentActivity) => {
+    const date = formatActivityDate(activity.activity_date);
+
+    return activity.activity_time ? `${date} ${activity.activity_time}` : date;
+  };
 
   const totalStockText = summary?.total_stock != null ? summary.total_stock.toString() : "-";
   const lowStockText = summary?.low_stock_count != null ? summary.low_stock_count.toLocaleString() : "-";
   const expiringText = summary?.expiring_soon_count != null ? summary.expiring_soon_count.toLocaleString() : "-";
   const expiredCountText = expiredCount != null ? expiredCount.toLocaleString() : "-";
-  const inventoryText = summary?.inventory_value != null ? `Rp ${summary.inventory_value.toLocaleString()}` : "-";
+  const inventoryText = summary?.inventory_value != null ? `Rp${summary.inventory_value.toLocaleString()}` : "-";
 
   return (
     <div className="space-y-6">
@@ -488,7 +423,7 @@ export default function Dashboard() {
               <div>
                 <p className="text-sm text-muted-foreground">Nilai Inventory</p>
                 <p className="text-2xl font-semibold mt-1">{inventoryText}</p>
-                <p className="text-xs text-success mt-1">Keuntungan: Rp 52M</p>
+                <p className="text-xs text-success mt-1">Keuntungan: Rp52M</p>
               </div>
               <div className="w-12 h-12 rounded-xl bg-success/10 flex items-center justify-center">
                 <DollarSign className="w-6 h-6 text-success" />
@@ -502,93 +437,64 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Stock Movement Chart */}
         <div className="bg-card rounded-2xl border border-border p-6 shadow-sm">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-6">
+          <div className="flex items-center justify-between mb-6">
             <div>
               <h3 className="text-base font-semibold">Pergerakan Stok</h3>
-              <p className="text-sm text-muted-foreground">
-                Barang masuk vs keluar ({movementPeriodLabel})
-                {lastUpdated && (
-                  <span className="block text-xs mt-1">
-                    Diperbarui {formatRelativeTime(lastUpdated.toISOString())}
-                  </span>
-                )}
-              </p>
-            </div>
-            <div className="flex rounded-xl border border-border bg-muted/30 p-1">
-              {STOCK_MOVEMENT_PERIODS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => handleMovementPeriodChange(option.value)}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                    movementPeriod === option.value
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
+              <p className="text-sm text-muted-foreground">Barang masuk vs keluar (5 bulan terakhir)</p>
             </div>
           </div>
           <div className="h-[280px]">
-            {stockChartData.length === 0 ? (
-              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+            {stockChartData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={stockChartData}
+                  >
+                  <CartesianGrid stroke="#E2E8F0" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="month" stroke="#718096" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#718096" fontSize={12} tickLine={false} axisLine={false} />
+                  <Tooltip
+                    cursor={{ fill: "rgba(0, 180, 216, 0.08)" }}
+                    formatter={(value, name) => [
+                      Number(value).toLocaleString("id-ID"),
+                      name
+                    ]}
+                    contentStyle={{
+                      backgroundColor: "#ffffff",
+                      border: "1px solid #E2E8F0",
+                      borderRadius: "12px",
+                      padding: "12px"
+                    }}
+                  />
+                  <RechartsLegend
+                    verticalAlign="bottom"
+                    height={36}
+                    iconType="rect"
+                    iconSize={12}
+                    payload={[
+                      { value: "Barang Masuk", type: "rect", color: "#00B4D8" },
+                      { value: "Barang Keluar", type: "rect", color: "#38A169" }
+                    ]}
+                  />
+                  <Bar
+                    dataKey="masuk"
+                    fill="#00B4D8"
+                    name="Barang Masuk"
+                    radius={[6, 6, 0, 0]}
+                    isAnimationActive={false}
+                  />
+                  <Bar
+                    dataKey="keluar"
+                    fill="#38A169"
+                    name="Barang Keluar"
+                    radius={[6, 6, 0, 0]}
+                    isAnimationActive={false}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
                 Belum ada data pergerakan stok
               </div>
-            ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={stockChartData}
-                margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
-                barCategoryGap="25%"
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                <XAxis
-                  dataKey="month"
-                  stroke="#718096"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  stroke="#718096"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#ffffff",
-                    border: "1px solid #E2E8F0",
-                    borderRadius: "8px",
-                    padding: "8px 12px",
-                    fontSize: "14px"
-                  }}
-                  cursor={{ fill: 'rgba(0, 180, 216, 0.1)' }}
-                />
-                <RechartsLegend
-                  verticalAlign="bottom"
-                  height={36}
-                  iconType="rect"
-                  iconSize={12}
-                />
-                <Bar
-                  dataKey="masuk"
-                  fill="#00B4D8"
-                  name="Barang Masuk"
-                  radius={[6, 6, 0, 0]}
-                  isAnimationActive={false}
-                />
-                <Bar
-                  dataKey="keluar"
-                  fill="#38A169"
-                  name="Barang Keluar"
-                  radius={[6, 6, 0, 0]}
-                  isAnimationActive={false}
-                />
-              </BarChart>
-            </ResponsiveContainer>
             )}
           </div>
         </div>
@@ -599,39 +505,45 @@ export default function Dashboard() {
             <h3 className="text-base font-semibold">Distribusi Golongan Barang</h3>
             <p className="text-sm text-muted-foreground">Berdasarkan jumlah item</p>
           </div>
-          <ResponsiveContainer width="100%" height={280}>
-            <PieChart>
-              <Pie
-                data={categoryData}
-                cx="50%"
-                cy="50%"
-                labelLine={false}
-                label={({ percent }) =>
-                  `${((percent ?? 0) * 100).toFixed(0)}%`
-                }
-                outerRadius={90}
-                fill="#8884d8"
-                dataKey="value"
-              >
-                {categoryData.map((entry) => (
-                  <Cell key={`pie-cell-${entry.name}`} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "#ffffff",
-                  border: "1px solid #E2E8F0",
-                  borderRadius: "12px",
-                  padding: "12px"
-                }}
-              />
-              <RechartsLegend
-                verticalAlign="bottom"
-                height={36}
-                iconType="circle"
-              />
-            </PieChart>
-          </ResponsiveContainer>
+          {categoryData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={280}>
+              <PieChart>
+                <Pie
+                  data={categoryData}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={false}
+                  label={({ percent }) =>
+                    `${((percent ?? 0) * 100).toFixed(0)}%`
+                  }
+                  outerRadius={90}
+                  fill="#8884d8"
+                  dataKey="value"
+                >
+                  {categoryData.map((entry) => (
+                    <Cell key={`pie-cell-${entry.name}`} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "#ffffff",
+                    border: "1px solid #E2E8F0",
+                    borderRadius: "12px",
+                    padding: "12px"
+                  }}
+                />
+                <RechartsLegend
+                  verticalAlign="bottom"
+                  height={36}
+                  iconType="circle"
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="flex h-[280px] items-center justify-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
+              Belum ada data distribusi golongan barang
+            </div>
+          )}
         </div>
       </div>
 
@@ -639,48 +551,42 @@ export default function Dashboard() {
       <div className="bg-card rounded-2xl border border-border shadow-sm">
         <div className="p-6 border-b border-border">
           <h3 className="text-base font-semibold">Aktivitas Transaksi Terbaru</h3>
-          <p className="text-sm text-muted-foreground">Barang masuk, keluar, dan barang baru dari databarang (7 hari terakhir)</p>
+          <p className="text-sm text-muted-foreground">Riwayat barang masuk dan keluar hari ini</p>
         </div>
         <div className="divide-y divide-border">
-          {recentActivities.length === 0 ? (
-            <div className="p-6 text-center text-sm text-muted-foreground">
-              Belum ada aktivitas transaksi dalam 7 hari terakhir
-            </div>
-          ) : (
-          recentActivities.map((activity, index) => (
-            <div key={`${activity.type}-${activity.item}-${activity.occurred_at}-${index}`} className="p-4 hover:bg-muted/30 transition-colors">
+          {recentActivities.length > 0 ? (
+            recentActivities.map((activity, index) => (
+            <div key={`${activity.type}-${activity.reference_no}-${activity.kode_brng}-${index}`} className="p-4 hover:bg-muted/30 transition-colors">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
                     activity.type === "masuk"
                       ? "bg-success/10"
-                      : activity.type === "keluar"
-                        ? "bg-primary/10"
-                        : "bg-warning/10"
+                      : "bg-primary/10"
                   }`}>
                     {activity.type === "masuk" ? (
-                      <TrendingUp className="w-5 h-5 text-success" />
-                    ) : activity.type === "keluar" ? (
-                      <TrendingDown className="w-5 h-5 text-primary" />
+                      <TrendingUp className={`w-5 h-5 text-success`} />
                     ) : (
-                      <Package className="w-5 h-5 text-warning" />
+                      <TrendingDown className={`w-5 h-5 text-primary`} />
                     )}
                   </div>
                   <div>
-                    <p className="font-medium text-foreground">{activity.item}</p>
+                    <p className="font-medium text-foreground">{activity.nama_brng}</p>
                     <p className="text-sm text-muted-foreground">
-                      {getActivityLabel(activity.type)} • {activity.qty} unit
+                      {activity.type === "masuk" ? "Barang Masuk" : "Barang Keluar"} - {activity.qty.toLocaleString()} unit
                     </p>
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className="text-sm text-muted-foreground">
-                    {formatRelativeTime(activity.occurred_at)}
-                  </span>
+                    <span className="text-sm text-muted-foreground">{formatActivityDateTime(activity)}</span>
                 </div>
               </div>
             </div>
-          ))
+            ))
+          ) : (
+            <div className="p-8 text-center text-sm text-muted-foreground">
+              Belum ada aktivitas transaksi dari database Khanza
+            </div>
           )}
         </div>
       </div>

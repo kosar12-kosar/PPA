@@ -39,6 +39,11 @@ func main() {
 	)
 
 	r.GET(
+		"/api/monitoring-stock/details",
+		controllers.GetMonitoringStockDetails,
+	)
+
+	r.GET(
 		"/api/masters",
 		controllers.GetMasters,
 	)

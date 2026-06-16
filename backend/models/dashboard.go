@@ -16,21 +16,25 @@ type DashboardDistribution struct {
 }
 
 type DashboardLocation struct {
-	Location   string `json:"location"`
+	Location   string `json:"sslocation"`
 	TotalStock int64  `json:"total_stock"`
 }
 
 type DashboardStockMovement struct {
-	Month        string `json:"month" gorm:"column:month"`
-	BarangMasuk  int64  `json:"barang_masuk" gorm:"column:barang_masuk"`
-	BarangKeluar int64  `json:"barang_keluar" gorm:"column:barang_keluar"`
+	Month        string `json:"month"`
+	BarangMasuk  int64  `json:"barang_masuk"`
+	BarangKeluar int64  `json:"barang_keluar"`
 }
 
 type DashboardRecentActivity struct {
-	Type       string `json:"type" gorm:"column:type"`
-	Item       string `json:"item" gorm:"column:item"`
-	Qty        int64  `json:"qty" gorm:"column:qty"`
-	OccurredAt string `json:"occurred_at" gorm:"column:occurred_at"`
+	ID           int64  `json:"id"`
+	Type         string `json:"type" gorm:"column:activity_type"`
+	KodeBrng     string `json:"kode_brng" gorm:"column:kode_brng"`
+	NamaBrng     string `json:"nama_brng" gorm:"column:nama_brng"`
+	Qty          int64  `json:"qty" gorm:"column:qty"`
+	ActivityDate string `json:"activity_date" gorm:"column:activity_date"`
+	ActivityTime string `json:"activity_time" gorm:"column:activity_time"`
+	ReferenceNo  string `json:"reference_no" gorm:"column:reference_no"`
 }
 
 type DashboardResponse struct {
@@ -39,5 +43,4 @@ type DashboardResponse struct {
 	LocationStock        []DashboardLocation       `json:"location_stock"`
 	StockMovement        []DashboardStockMovement  `json:"stock_movement"`
 	RecentActivities     []DashboardRecentActivity `json:"recent_activities"`
-	StockMovementPeriod  string                    `json:"stock_movement_period"`
 }

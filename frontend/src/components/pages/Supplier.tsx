@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Search, Plus, Edit, Trash2, Building2, X, Phone, MapPin, Map } from "lucide-react";
 import { useEffect } from "react";
-import { apiUrl } from "@/lib/api";
 
 interface Supplier {
   id: number;
@@ -34,7 +33,7 @@ export default function Supplier() {
   
       const res =
         await fetch(
-          apiUrl("/api/suppliers")
+          "http://localhost:8080/api/suppliers"
         );
   
       const data =
@@ -91,8 +90,8 @@ export default function Supplier() {
   
       const url =
         editingId !== null
-          ? apiUrl(`/api/suppliers/${editingId}`)
-          : apiUrl("/api/suppliers");
+          ? `http://localhost:8080/api/suppliers/${editingId}`
+          : "http://localhost:8080/api/suppliers";
   
       const method =
         editingId !== null
@@ -136,7 +135,7 @@ export default function Supplier() {
     try {
   
       await fetch(
-        apiUrl(`/api/suppliers/${id}`),
+        `http://localhost:8080/api/suppliers/${id}`,
         {
           method:"DELETE"
         }

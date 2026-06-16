@@ -2,107 +2,164 @@
 
 import axios from 'axios'
 import { useEffect, useState } from 'react'
-import { Search, Filter, Plus, Edit, Trash2, Package } from "lucide-react";
+import { Search, Plus, Edit, Trash2, Package } from "lucide-react";
 import Link from 'next/link'
 import { formatDate } from '@/utils/dateFormat';
 import { apiUrl } from '@/lib/api';
 
-const medicineTypes = [
-  {
-    id: "all",
-    name: "Semua",
-    color: "bg-gray-100 text-gray-700"
-  },
-
-  {
-    id: "B 3",
-    name: "B3",
-    color: "bg-yellow-100 text-yellow-700"
-  },
-
-  {
-    id: "BHP",
-    name: "BHP",
-    color: "bg-cyan-100 text-cyan-700"
-  },
-
-  {
-    id: "NARKOTIKA",
-    name: "Narkotika",
-    color: "bg-pink-100 text-pink-700"
-  },
-
-  {
-    id: "OBAT BEBAS",
-    name: "Obat Bebas",
-    color: "bg-green-100 text-green-700"
-  },
-
-  {
-    id: "Non Psiko",
-    name: "Non Psiko",
-    color: "bg-orange-100 text-orange-700"
-  },
-
-  {
-    id: "PARETO",
-    name: "Pareto",
-    color: "bg-blue-100 text-blue-700"
-  },
-
-  {
-    id: "Prekusor",
-    name: "Prekusor",
-    color: "bg-purple-100 text-purple-700"
-  },
-
-  {
-    id: "Psikotropika",
-    name: "Psikotropika",
-    color: "bg-red-100 text-red-700"
-  }
+const categoryColors = [
+  "bg-yellow-100 text-yellow-700",
+  "bg-cyan-100 text-cyan-700",
+  "bg-pink-100 text-pink-700",
+  "bg-green-100 text-green-700",
+  "bg-orange-100 text-orange-700",
+  "bg-blue-100 text-blue-700",
+  "bg-purple-100 text-purple-700",
+  "bg-red-100 text-red-700"
 ];
 
-const itemTypes = [
-  { id: "all", name: "Semua" },
-  { id: "ALKES HABIS PAKAI", name: "Alkes Habis Pakai" },
-  { id: "ALKES NON HABIS PAKAI", name: "Alkes Non Habis Pakai" },
-  { id: "Ampul", name: "Ampul" },
-  { id: "Botol", name: "Botol" },
-  { id: "BOX", name: "Box" },
-  { id: "Elixir", name: "Elixir" },
-  { id: "Infus", name: "Infus" },
-  { id: "LOGISTIK", name: "Logistik" },
-  { id: "OBAT KERAS", name: "Obat Keras" },
-  { id: "OBAT LUAR", name: "Obat Luar" },
-  { id: "OBAT NON ORAL", name: "Obat Non Oral" },
-  { id: "OBAT ORAL", name: "Obat Oral" },
-  { id: "Salep", name: "Salep" },
-  { id: "Suntik", name: "Suntik" },
-  { id: "Syrup", name: "Syrup" },
-  { id: "Tablet", name: "Tablet" }
-];
+type FilterOption = {
+  id: string;
+  name: string;
+  color?: string;
+};
+
+type MasterGolongan = {
+  kode: string;
+  nama: string;
+};
+
+type MasterJenis = {
+  kdjns: string;
+  nama: string;
+};
+
+type InventoryItem = {
+  kode_brng: string;
+  nama_brng: string;
+  barcode?: string;
+  golongan?: string;
+  jenis?: string;
+  stok: number;
+  satuan?: string;
+  supplier?: string;
+  h_beli: number;
+  beliluar?: number;
+  ralan?: number;
+  utama?: number;
+  expire?: string | null;
+};
 
 export default function Inventory() {
-  const [items, setItems] = useState([])
+  const [items, setItems] = useState<InventoryItem[]>([])
+  const [medicineTypes, setMedicineTypes] = useState<FilterOption[]>([
+    { id: "all", name: "Semua", color: "bg-gray-100 text-gray-700" }
+  ]);
+  const [itemTypes, setItemTypes] = useState<FilterOption[]>([
+    { id: "all", name: "Semua" }
+  ]);
+  const [deleteConfirmKode, setDeleteConfirmKode] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedType, setSelectedType] = useState("all");
   const [page, setPage] = useState(1)
-  const [total, setTotal] = useState(0)
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
-    fetchItems()
-  }, [page])
+    let ignore = false;
+
+    async function loadItems() {
+      try {
+        const response = await axios.get(apiUrl("/api/items"));
+
+        if (!ignore) {
+          setItems(response.data.data || []);
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function loadMasters() {
+      try {
+        const response = await axios.get(apiUrl("/api/masters"));
+
+        const golonganOptions = (response.data.golongan || [])
+          .filter((item: MasterGolongan) => item.nama)
+          .map((item: MasterGolongan, index: number) => ({
+            id: item.nama,
+            name: item.nama,
+            color: categoryColors[index % categoryColors.length]
+          }));
+
+        const jenisOptions = (response.data.jenis || [])
+          .filter((item: MasterJenis) => item.nama)
+          .map((item: MasterJenis) => ({
+            id: item.nama,
+            name: item.nama
+          }));
+
+        if (!ignore) {
+          setMedicineTypes([
+            { id: "all", name: "Semua", color: "bg-gray-100 text-gray-700" },
+            ...golonganOptions
+          ]);
+          setItemTypes([
+            { id: "all", name: "Semua" },
+            ...jenisOptions
+          ]);
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    loadItems();
+    loadMasters();
+
+    return () => {
+      ignore = true;
+    };
+  }, [])
+
+  const handleDelete = async (
+    kodeBrng: string
+  ) => {
+  
+    try {
+
+      await axios.delete(
+        `http://localhost:8080/api/items/${kodeBrng}`
+      );
+      
+      setDeleteConfirmKode(null);
+      setMessage("✅ Barang berhasil dihapus");
+    
+      fetchItems();
+    
+      setTimeout(() => {
+        setMessage("");
+      }, 3000);
+    
+    } catch (error) {
+    
+      setMessage("❌ Gagal menghapus barang");
+    
+      setTimeout(() => {
+        setMessage("");
+      }, 3000);
+    
+      console.error(error);
+    }
+  }
 
   const fetchItems = async () => {
     try {
       const response = await axios.get(
-        apiUrl(`/api/items?page=${page}&limit=${itemsPerPage}&search=${searchQuery}`)
+        apiUrl("/api/items")
       )
 
       setItems(response.data.data || [])
-      setTotal(response.data.total || 0)
     } catch (error) {
       console.error(error)
     }
@@ -110,7 +167,11 @@ export default function Inventory() {
 
   const getCategoryBadge = (category: string) => {
     const type = medicineTypes.find(t => t.id === category);
-    return type ? type : medicineTypes[0];
+    return type || {
+      id: category,
+      name: category || "-",
+      color: "bg-gray-100 text-gray-700"
+    };
   };
 
   const formatCurrency = (value: number) => {
@@ -139,7 +200,7 @@ export default function Inventory() {
   const itemsPerPage = 100
 
   const totalPages =
-    Math.ceil(total / itemsPerPage)
+    Math.ceil(filteredData.length / itemsPerPage)
 
   const paginatedItems =
   filteredData.slice(
@@ -149,6 +210,17 @@ export default function Inventory() {
 
   return (
     <div className="space-y-6">
+      {message && (
+        <div
+          className={`fixed top-6 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-white ${
+            message.includes("berhasil")
+              ? "bg-green-500"
+              : "bg-red-500"
+          }`}
+        >
+          {message}
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-foreground">Data Inventory Barang</h1>
@@ -173,7 +245,10 @@ export default function Inventory() {
               type="text"
               placeholder="Cari nama barang atau barcode..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
               className="w-full pl-12 pr-4 py-3 bg-input-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
@@ -185,7 +260,10 @@ export default function Inventory() {
               {medicineTypes.map((type) => (
                 <button
                   key={type.id}
-                  onClick={() => setSelectedCategory(type.id)}
+                  onClick={() => {
+                    setSelectedCategory(type.id);
+                    setPage(1);
+                  }}
                   className={`px-4 py-2 rounded-lg text-sm transition-all ${
                     selectedCategory === type.id
                       ? "bg-primary text-primary-foreground shadow-md"
@@ -205,7 +283,10 @@ export default function Inventory() {
             {itemTypes.map((type) => (
               <button
                 key={type.id}
-                onClick={() => setSelectedType(type.id)}
+                onClick={() => {
+                  setSelectedType(type.id);
+                  setPage(1);
+                }}
                 className={`px-4 py-2 rounded-lg text-sm transition-all ${
                   selectedType === type.id
                     ? "bg-primary text-primary-foreground shadow-md"
@@ -236,7 +317,7 @@ export default function Inventory() {
                 <th className="px-6 py-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                   Golongan
                 </th>
-                <th className="px-6 py-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                <th className="px-6 py-4 text-center text-xs font-medium text-muted-foreground uppercase tracking-wider">
                   Jenis
                 </th>
                 <th className="px-6 py-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
@@ -249,7 +330,7 @@ export default function Inventory() {
                   Harga Beli
                 </th>
                 <th className="px-6 py-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Harga Beli Luar
+                  Harga Jual Apotek
                 </th>
                 <th className="px-6 py-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                   Harga Jual Umum
@@ -260,7 +341,7 @@ export default function Inventory() {
                 <th className="px-6 py-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                   Expired
                 </th>
-                <th className="px-6 py-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                <th className="px-6 py-4 text-center text-xs font-medium text-muted-foreground uppercase tracking-wider">
                   Aksi
                 </th>
               </tr>
@@ -322,14 +403,22 @@ export default function Inventory() {
                       {formatCurrency(item.utama || 0)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground">
-                      {formatDate(item.expire)}
+                      {formatDate(item.expire) || undefined}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm">
                       <div className="flex gap-2">
-                        <button className="p-2 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors">
-                          <Edit className="w-4 h-4" />
-                        </button>
-                        <button className="p-2 rounded-lg bg-destructive/10 text-destructive hover:bg-destructive/20 transition-colors">
+                      <Link
+                        href={`/inventory/edit/${item.kode_brng}`}
+                        className="p-2 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+                      >
+                        <Edit className="w-4 h-4" />
+                      </Link>
+                        <button
+                          onClick={() =>
+                            setDeleteConfirmKode(item.kode_brng)
+                          }
+                          className="p-2 rounded-lg bg-destructive/10 text-destructive hover:bg-destructive/20 transition-colors"
+                        >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
@@ -340,6 +429,57 @@ export default function Inventory() {
             </tbody>
           </table>
         </div>
+        {deleteConfirmKode !== null && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+
+            <div
+              className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+              onClick={() =>
+                setDeleteConfirmKode(null)
+              }
+            />
+
+            <div className="relative bg-card rounded-2xl border border-border shadow-2xl w-full max-w-sm p-6">
+
+              <div className="flex items-center justify-center w-14 h-14 rounded-2xl bg-destructive/10 mx-auto mb-4">
+                <Trash2 className="w-7 h-7 text-destructive" />
+              </div>
+
+              <h3 className="text-lg font-semibold text-center">
+                Hapus Barang?
+              </h3>
+
+              <p className="text-sm text-center text-muted-foreground mt-2 mb-6">
+                Barang dengan kode {" "}
+                <span className="font-semibold ml-1">
+                  {deleteConfirmKode}
+                </span>{" "}
+                akan dihapus permanen.
+              </p>
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() =>
+                    setDeleteConfirmKode(null)
+                  }
+                  className="flex-1 px-4 py-3 rounded-xl border border-border"
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={() =>
+                    handleDelete(
+                      deleteConfirmKode
+                    )
+                  }
+                  className="flex-1 px-4 py-3 rounded-xl bg-destructive text-white"
+                >
+                  Hapus
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Pagination */}
         <div className="px-6 py-4 border-t border-border flex items-center justify-between">
